@@ -20,7 +20,12 @@ jobs:
       - name: Build Release
         run: dotnet build BiliDesk.sln --configuration Release --no-restore
       - name: Run repository tests
-        run: dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj --configuration Release --no-build
+        run: |
+          dotnet restore BiliDesk.Tests/BiliDesk.Tests.csproj --source https://api.nuget.org/v3/index.json
+          dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj --configuration Release --no-restore --results-directory TestResults --logger "trx;LogFileName=repository.trx"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$results = Get-Content TestResults/repository.trx
+          if ([int]$results.TestRun.ResultSummary.Counters.executed -lt 1) { throw "No tests executed." }
       - name: Check search page, sort requests and pagination
         run: |
           dotnet restore .verification/SearchSortSmoke/SearchSortSmoke.csproj --source https://api.nuget.org/v3/index.json
