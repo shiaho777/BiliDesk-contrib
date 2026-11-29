@@ -1,0 +1,27 @@
+name: Verify video search sorting
+on:
+  push:
+    branches: [codex/verify-issue-74]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore solution
+        run: dotnet restore BiliDesk.sln --source https://api.nuget.org/v3/index.json
+      - name: Build Release
+        run: dotnet build BiliDesk.sln --configuration Release --no-restore
+      - name: Run repository tests
+        run: dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj --configuration Release --no-build
+      - name: Check search page, sort requests and pagination
+        run: |
+          dotnet restore .verification/SearchSortSmoke/SearchSortSmoke.csproj --source https://api.nuget.org/v3/index.json
+          dotnet run --project .verification/SearchSortSmoke/SearchSortSmoke.csproj --configuration Release --no-restore
