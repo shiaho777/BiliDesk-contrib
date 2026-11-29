@@ -18,7 +18,6 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        Application.ResourceAssembly = typeof(App).Assembly;
         var app = new App();
         app.InitializeComponent();
         _ = app.Dispatcher.InvokeAsync(async () =>
