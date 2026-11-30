@@ -112,9 +112,14 @@ internal static class Program
         try
         {
             var dialog = AutomationElement.FromHandle(window);
-            var edit = dialog.FindFirst(TreeScope.Descendants,
-                new AndCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, "1001"),
-                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)));
+            var fileNameEdit = new AndCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, "1001"),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+            AutomationElement? edit = null;
+            for (var i = 0; i < 100 && edit == null; i++)
+            {
+                edit = dialog.FindFirst(TreeScope.Descendants, fileNameEdit);
+                if (edit == null) Thread.Sleep(40);
+            }
             Check(edit != null, "Find the filename input.");
             var filename = (ValuePattern)edit!.GetCurrentPattern(ValuePattern.Pattern);
             Check(filename.Current.Value.Contains("BiliDesk 1.9_P2_ai-en"), "Default name identifies the video, part and track.");
