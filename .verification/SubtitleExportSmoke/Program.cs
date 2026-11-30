@@ -39,6 +39,7 @@ internal static class Program
         var handler = new TrackHandler();
         using var http = new HttpClient(handler);
         typeof(ApiClient).GetField("_http", Instance)!.SetValue(Svc.Api, http);
+        Svc.Toast.Shown += message => Console.WriteLine("Player: " + message);
 
         var player = new PlayerWindow();
         var button = Get<Button>(player, "BtnSubtitleExport");
@@ -66,6 +67,7 @@ internal static class Program
         var folder = Directory.CreateTempSubdirectory("subtitle-export-");
         try
         {
+            AppPaths.SetDownloadDir(folder.FullName);
             var srt = await ExportAsync(player, button, folder.FullName, "out-srt", plainText: false);
             Check(File.ReadAllBytes(srt).SequenceEqual(Encoding.UTF8.GetBytes(
                 "1\r\n00:00:00,125 --> 00:00:02,500\r\n中文\r\nLatest\r\n\r\n")),
@@ -88,7 +90,7 @@ internal static class Program
         bool plainText)
     {
         var stem = Path.Combine(directory, name);
-        var drive = Task.Run(() => DriveSaveDialog(stem, plainText));
+        var drive = Task.Run(() => DriveSaveDialog(name, plainText));
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await drive;
         for (var i = 0; i < 150 && Get<bool>(player, "_subtitleExporting"); i++) await Task.Delay(20);
@@ -97,7 +99,7 @@ internal static class Program
         return path;
     }
 
-    private static void DriveSaveDialog(string stem, bool plainText)
+    private static void DriveSaveDialog(string name, bool plainText)
     {
         IntPtr window = IntPtr.Zero;
         for (var i = 0; i < 200 && window == IntPtr.Zero; i++)
@@ -128,10 +130,13 @@ internal static class Program
                 Check(item != null, "Find the TXT format option.");
                 ((SelectionItemPattern)item!.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
             }
-            filename.SetValue(stem);
+            Console.WriteLine("Suggested filename: " + filename.Current.Value);
+            filename.SetValue(name);
+            Check(filename.Current.Value == name, "Set the native filename edit box.");
             var save = dialog.FindFirst(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.AutomationIdProperty, "1"));
             Check(save != null, "Find Save.");
+            Console.WriteLine("Invoking dialog action: " + save!.Current.Name);
             ((InvokePattern)save!.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
             for (var i = 0; i < 150 && IsWindow(window); i++) Thread.Sleep(40);
             Check(!IsWindow(window), "Save closes the dialog.");
