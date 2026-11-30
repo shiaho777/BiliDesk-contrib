@@ -84,7 +84,10 @@ internal static class Program
         Check(!button.IsEnabled && Get<List<SubtitleCue>>(player, "_subtitleCues").Count == 0,
             "Disable export after switching media.");
         Console.WriteLine("PASS: no previous-media subtitles can be exported after reset.");
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        player.Closed += (_, _) => closed.SetResult();
         player.Close();
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(8));
     }
 
     private static async Task<string> ExportAsync(PlayerWindow player, Button button, string directory,
