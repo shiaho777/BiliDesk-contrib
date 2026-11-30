@@ -68,11 +68,12 @@ internal static class Program
         try
         {
             AppPaths.SetDownloadDir(folder.FullName);
-            var srt = await ExportAsync(player, button, folder.FullName, "out-srt", plainText: false);
+            var srt = await ExportAsync(player, button, folder.FullName, plainText: false);
             Check(File.ReadAllBytes(srt).SequenceEqual(Encoding.UTF8.GetBytes(
                 "1\r\n00:00:00,125 --> 00:00:02,500\r\n中文\r\nLatest\r\n\r\n")),
                 "Save canonical SRT as UTF-8 with the original timing.");
-            var txt = await ExportAsync(player, button, folder.FullName, "out-txt", plainText: true);
+            File.Delete(srt);
+            var txt = await ExportAsync(player, button, folder.FullName, plainText: true);
             Check(File.ReadAllBytes(txt).SequenceEqual(Encoding.UTF8.GetBytes("中文\r\nLatest\r\n")),
                 "Save selected TXT as UTF-8 plain text.");
             Console.WriteLine("PASS: native SaveFileDialog, both extensions and actual UTF-8 file contents.");
@@ -86,11 +87,11 @@ internal static class Program
         player.Close();
     }
 
-    private static async Task<string> ExportAsync(PlayerWindow player, Button button, string directory, string name,
+    private static async Task<string> ExportAsync(PlayerWindow player, Button button, string directory,
         bool plainText)
     {
-        var stem = Path.Combine(directory, name);
-        var drive = Task.Run(() => DriveSaveDialog(name, plainText));
+        var stem = Path.Combine(directory, "BiliDesk 1.9_P2_ai-en");
+        var drive = Task.Run(() => DriveSaveDialog(plainText));
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await drive;
         for (var i = 0; i < 150 && Get<bool>(player, "_subtitleExporting"); i++) await Task.Delay(20);
@@ -99,7 +100,7 @@ internal static class Program
         return path;
     }
 
-    private static void DriveSaveDialog(string name, bool plainText)
+    private static void DriveSaveDialog(bool plainText)
     {
         IntPtr window = IntPtr.Zero;
         for (var i = 0; i < 200 && window == IntPtr.Zero; i++)
@@ -119,20 +120,30 @@ internal static class Program
             Check(filename.Current.Value.Contains("BiliDesk 1.9_P2_ai-en"), "Default name identifies the video, part and track.");
             if (plainText)
             {
-                var type = dialog.FindFirst(TreeScope.Descendants,
-                    new PropertyCondition(AutomationElement.AutomationIdProperty, "1136"));
+                var combos = dialog.FindAll(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox));
+                foreach (AutomationElement combo in combos)
+                    Console.WriteLine($"Combo: {combo.Current.AutomationId} {combo.Current.Name}");
+                var type = combos.Cast<AutomationElement>().FirstOrDefault(combo =>
+                    combo.Current.AutomationId == "1136" ||
+                    combo.Current.Name.StartsWith("Save as type", StringComparison.OrdinalIgnoreCase));
                 Check(type != null, "Find the file type selector.");
                 ((ExpandCollapsePattern)type!.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
                 var condition = new PropertyCondition(AutomationElement.NameProperty, "纯文本 (*.txt)");
-                var item = type.FindFirst(TreeScope.Descendants, condition) ??
-                           dialog.FindFirst(TreeScope.Descendants, new AndCondition(condition,
-                               new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)));
+                AutomationElement? item = null;
+                var popupItem = new AndCondition(condition,
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+                    new PropertyCondition(AutomationElement.ProcessIdProperty, Environment.ProcessId));
+                for (var i = 0; i < 12 && item == null; i++)
+                {
+                    item = type.FindFirst(TreeScope.Descendants, condition) ??
+                           AutomationElement.RootElement.FindFirst(TreeScope.Descendants, popupItem);
+                    if (item == null) Thread.Sleep(40);
+                }
                 Check(item != null, "Find the TXT format option.");
                 ((SelectionItemPattern)item!.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
             }
             Console.WriteLine("Suggested filename: " + filename.Current.Value);
-            filename.SetValue(name);
-            Check(filename.Current.Value == name, "Set the native filename edit box.");
             var save = dialog.FindFirst(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.AutomationIdProperty, "1"));
             Check(save != null, "Find Save.");
