@@ -1,0 +1,56 @@
+name: Verify issues 143 and 144
+on:
+  push:
+    branches: [codex/verify-issues-143-144]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: corner
+            ref: 7c94f71
+            baseline: true
+          - target: tabs
+            ref: 7c94f71
+            baseline: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+          path: candidate
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and run repository tests
+        if: ${{ !matrix.baseline }}
+        run: |
+          dotnet restore candidate/BiliDesk.Tests/BiliDesk.Tests.csproj --source https://api.nuget.org/v3/index.json
+          dotnet test candidate/BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-restore --results-directory TestResults --logger "trx;LogFileName=repository.trx"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$results = Get-Content TestResults/repository.trx -Raw
+          if ([int]$results.TestRun.ResultSummary.Counters.executed -lt 1) { throw "No tests executed." }
+      - name: Verify ${{ matrix.target }}
+        env:
+          TARGET: ${{ matrix.target }}
+          BASELINE: ${{ matrix.baseline }}
+        run: |
+          $project = ".verification/IssueProbe/IssueProbe.csproj"
+          dotnet restore $project --source https://api.nuget.org/v3/index.json
+          dotnet build $project -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $probe = ".verification/IssueProbe/bin/Release/net10.0-windows"
+          if (!(Test-Path "$probe/libvlc/win-x64/libvlc.dll")) {
+            Copy-Item "candidate/BiliDesk/bin/Release/net10.0-windows/libvlc" -Destination $probe -Recurse -Force
+          }
+          & "$probe/IssueProbe.exe" $env:TARGET
+          if ($env:BASELINE -eq 'true') {
+            if ($LASTEXITCODE -ne 2) { throw "Expected the pre-fix behavior (exit 2), got $LASTEXITCODE." }
+            exit 0
+          }
+          exit $LASTEXITCODE
