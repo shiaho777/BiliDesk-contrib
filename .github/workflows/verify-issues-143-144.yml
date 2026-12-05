@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   windows:
+    name: ${{ matrix.target }} / ${{ matrix.stage }}
     runs-on: windows-2025
     timeout-minutes: 15
     strategy:
@@ -13,11 +14,21 @@ jobs:
       matrix:
         include:
           - target: corner
-            ref: 7c94f71
+            stage: base
+            ref: 7c94f71ad5176e3dd1fcd968df1461c80dc02ed6
             baseline: true
           - target: tabs
-            ref: 7c94f71
+            stage: base
+            ref: 7c94f71ad5176e3dd1fcd968df1461c80dc02ed6
             baseline: true
+          - target: corner
+            stage: fixed
+            ref: 836afa0cf297917b6f21019555db0ce94daaeb81
+            baseline: false
+          - target: tabs
+            stage: fixed
+            ref: e887960215525e6a06465c36231e13f8902f9466
+            baseline: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5

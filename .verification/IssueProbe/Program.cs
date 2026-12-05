@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using BiliDesk;
+using BiliDesk.Models;
 using BiliDesk.Services;
 using BiliDesk.Views;
 using BiliDesk.Views.Controls;
@@ -62,7 +63,7 @@ internal static class Program
         await Task.Delay(150);
         var caption = FindVisual<WindowButtons>(window)!;
         var close = (Button)caption.FindName("BtnClose");
-        var normalOrigin = close.PointToScreen(new Point(0, 0)) - window.PointToScreen(new Point(0, 0));
+        var normalOrigin = close.PointToScreen(new Point(0, 0)) - window.PointToScreen(new Point(window.ActualWidth, 0));
         var normalHeight = close.ActualHeight;
         window.WindowState = WindowState.Maximized;
         await Task.Delay(450);
@@ -80,7 +81,7 @@ internal static class Program
         Console.WriteLine($"{window.GetType().Name}: monitor corner={monitorCorner}; hit={hit?.GetType().Name}; close={closeHit}; native={native}; button origin={close.PointToScreen(new Point())}; size={close.ActualWidth}x{close.ActualHeight}");
         window.WindowState = WindowState.Normal;
         await Task.Delay(450);
-        var restoredOrigin = close.PointToScreen(new Point(0, 0)) - window.PointToScreen(new Point(0, 0));
+        var restoredOrigin = close.PointToScreen(new Point(0, 0)) - window.PointToScreen(new Point(window.ActualWidth, 0));
         Check(Math.Abs(restoredOrigin.X - normalOrigin.X) < 2 && Math.Abs(restoredOrigin.Y - normalOrigin.Y) < 2
               && Math.Abs(close.ActualHeight - normalHeight) < 1, "Restoring returns the original close-button geometry.");
         return closeHit && native == 1;
@@ -101,13 +102,19 @@ internal static class Program
             player.PlayVideo("BV1probe0001");
             if (comments.IsChecked != true)
                 throw new RegressionException("Opening a video still selects Intro with the requested default Comments.");
+            var snapshot = (AppSettings)typeof(SettingsStore).GetMethod("Snapshot", Instance)!.Invoke(Svc.Settings, null)!;
+            Check((bool)typeof(AppSettings).GetProperty("OpenVideoOnComments")!.GetValue(snapshot)!,
+                "Write the preference to the settings snapshot.");
+            setting!.SetValue(Svc.Settings, false);
+            typeof(SettingsStore).GetMethod("ApplySanitized", Instance)!.Invoke(Svc.Settings, [snapshot]);
+            Check((bool)setting.GetValue(Svc.Settings)!, "Read the saved preference.");
             intro.IsChecked = true;
             var load = typeof(PlayerWindow).GetMethod("LoadVideoAsync", Instance)!;
             _ = load.Invoke(player, [2L]);
             Check(intro.IsChecked == true, "Switching parts leaves the manually selected tab alone.");
             player.PlayVideo("BV1probe0002");
             Check(comments.IsChecked == true, "New video applies Comments in the reused player.");
-            setting!.SetValue(Svc.Settings, false);
+            setting.SetValue(Svc.Settings, false);
             player.PlayVideo("BV1probe0003");
             Check(intro.IsChecked == true, "New video applies Intro in the reused player.");
             player.PlayVideoAndFocusComment("BV1probe0004", 12, 12);
