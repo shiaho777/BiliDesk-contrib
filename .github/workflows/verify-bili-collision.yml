@@ -1,0 +1,36 @@
+name: BiliDesk Windows regression collision
+on:
+  push:
+    branches: [codex/verify-bilidesk-1215-collision]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    name: ${{ matrix.target }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: download-name-collision
+            ref: 03f0766485d9ffc2b1ac058e95f1d6814e890383
+          - target: combined
+            ref: 58afcee3feb1bd9ae208c314dc6b9cb96ada3d88
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and run BiliDesk.Tests
+        run: |
+          dotnet restore BiliDesk.Tests/BiliDesk.Tests.csproj --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-restore --results-directory TestResults --logger "trx;LogFileName=repository.trx"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$results = Get-Content TestResults/repository.trx -Raw
+          if ([int]$results.TestRun.ResultSummary.Counters.executed -lt 1) { throw "No tests executed." }
+          $results.TestRun.ResultSummary.Counters.OuterXml
